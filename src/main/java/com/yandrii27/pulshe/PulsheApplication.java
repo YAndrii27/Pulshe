@@ -9,5 +9,4 @@ public class PulsheApplication {
 	static void main(String[] args) {
 		SpringApplication.run(PulsheApplication.class, args);
 	}
-
 }
