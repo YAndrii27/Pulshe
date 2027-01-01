@@ -26,32 +26,28 @@ public class HTTPLookupService {
             String domainName
     ) {
         return new RedirectResolver(client).getRedirectChain(domainName)
-                .thenCompose(redirectChain -> {
+                .thenApply(redirectResult -> {
+                    List<String> redirectChain = redirectResult.redirectChain();
+                    HttpResponse<Void> finalResponse = redirectResult.finalResponse();
 
                     if (redirectChain.isEmpty()) {
-                        return CompletableFuture.failedFuture(
-                                new IllegalStateException("Empty redirect chain")
-                        );
+                        throw new IllegalStateException("Empty redirect chain");
                     }
 
                     String lastURI = redirectChain.getLast();
 
-                    return getHTTPResponse(lastURI)
-                            .thenApply(result -> {
-                                HttpResponse<Void> response = result.response();
-                                return new HTTPCheckResponse(
-                                        domainName,
-                                        response.statusCode(),
-                                        lastURI,
-                                        redirectChain,
-                                        result.responseTimeMs(),
-                                        response.headers().map(),
-                                        response.headers().firstValue("Content-Type").orElse("N/a"),
-                                        response.headers().firstValueAsLong("Content-Length").orElse(0),
-                                        response.version().toString(),
-                                        response.statusCode() >= 200 && response.statusCode() < 400
-                                );
-                            });
+                    return new HTTPCheckResponse(
+                            domainName,
+                            finalResponse.statusCode(),
+                            lastURI,
+                            redirectChain,
+                            redirectResult.responseTimeMs(),
+                            finalResponse.headers().map(),
+                            finalResponse.headers().firstValue("Content-Type").orElse("N/a"),
+                            finalResponse.headers().firstValueAsLong("Content-Length").orElse(0),
+                            finalResponse.version().toString(),
+                            finalResponse.statusCode() >= 200 && finalResponse.statusCode() < 400
+                    );
                 });
     }
 

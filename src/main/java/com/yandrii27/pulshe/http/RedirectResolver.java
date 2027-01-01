@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.TimeUnit;
 
 public class RedirectResolver {
     private final HttpClient client;
@@ -28,14 +29,16 @@ public class RedirectResolver {
     public RedirectResolver(HttpClient client) {
         this.client = client;
     }
-    
-    public CompletableFuture<List<String>> getRedirectChain(String domainName) {
+
+    public CompletableFuture<RedirectResult> getRedirectChain(String domainName) {
         return CompletableFuture.supplyAsync(() -> {
             List<String> redirectChain = new ArrayList<>();
 
             Set<String> visited = new HashSet<>();
 
             URI currentUri = URI.create(domainName);
+
+            long start = System.nanoTime();
 
             for (int i = 0; i <= MAX_REDIRECTS; i++) {
                 String currentUrl = currentUri.toString();
@@ -53,6 +56,7 @@ public class RedirectResolver {
                         .build();
 
                 try {
+
                     HttpResponse<Void> response = client.send(
                             request,
                             HttpResponse.BodyHandlers.discarding()
@@ -63,7 +67,14 @@ public class RedirectResolver {
                     if (status != 301 && status != 302 &&
                             status != 303 && status != 307 &&
                             status != 308) {
-                        return redirectChain;
+                        long elapsedMs = TimeUnit.NANOSECONDS.toMillis(
+                                System.nanoTime() - start
+                        );
+                        return new RedirectResult(
+                                response,
+                                redirectChain,
+                                elapsedMs
+                        );
                     }
 
                     String location = response.headers()
@@ -71,7 +82,15 @@ public class RedirectResolver {
                             .orElse(null);
 
                     if (location == null) {
-                        return redirectChain;
+                        long elapsedMs = TimeUnit.NANOSECONDS.toMillis(
+                                System.nanoTime() - start
+                        );
+                        
+                        return new RedirectResult(
+                                response,
+                                redirectChain,
+                                elapsedMs
+                        );
                     }
 
                     currentUri = currentUri.resolve(location);
