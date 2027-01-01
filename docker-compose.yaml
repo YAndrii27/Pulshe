@@ -1,0 +1,36 @@
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: pulshe
+      POSTGRES_USER: pulshe
+      POSTGRES_PASSWORD: pulshe
+    networks:
+      - backend
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pulshe -d pulshe"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build: .
+    networks:
+      - backend
+    ports:
+      - "8080:80"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/pulshe
+      SPRING_DATASOURCE_USERNAME: pulshe
+      SPRING_DATASOURCE_PASSWORD: pulshe
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+
+networks:
+  backend:
