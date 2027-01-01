@@ -22,12 +22,10 @@ public class HTTPLookupService {
             .followRedirects(HttpClient.Redirect.NEVER)
             .build();
 
-    private static final int MAX_REDIRECTS = 10;
-
     public CompletableFuture<HTTPCheckResponse> getHTTPCheckResponse(
             String domainName
     ) {
-        return getRedirectChain(domainName)
+        return new RedirectResolver(client).getRedirectChain(domainName)
                 .thenCompose(redirectChain -> {
 
                     if (redirectChain.isEmpty()) {
@@ -75,64 +73,4 @@ public class HTTPLookupService {
                     return new HTTPResponseResult(response, elapsedMs);
                 });
     }
-
-    public CompletableFuture<List<String>> getRedirectChain(String domainName) {
-        return CompletableFuture.supplyAsync(() -> {
-            List<String> redirectChain = new ArrayList<>();
-            Set<String> visited = new HashSet<>();
-
-            URI currentUri = URI.create(domainName);
-
-            for (int i = 0; i <= MAX_REDIRECTS; i++) {
-                String currentUrl = currentUri.toString();
-
-                if (!visited.add(currentUrl)) {
-                    throw new IllegalStateException("Redirect loop detected");
-                }
-
-                redirectChain.add(currentUrl);
-
-                HttpRequest request = HttpRequest.newBuilder()
-                        .uri(currentUri)
-                        .timeout(Duration.ofSeconds(10))
-                        .GET()
-                        .build();
-
-                try {
-                    HttpResponse<Void> response = client.send(
-                            request,
-                            HttpResponse.BodyHandlers.discarding()
-                    );
-
-                    int status = response.statusCode();
-
-                    if (status != 301 && status != 302 &&
-                            status != 303 && status != 307 &&
-                            status != 308) {
-                        return redirectChain;
-                    }
-
-                    String location = response.headers()
-                            .firstValue("Location")
-                            .orElse(null);
-
-                    if (location == null) {
-                        return redirectChain;
-                    }
-
-                    currentUri = currentUri.resolve(location);
-
-                } catch (IOException e) {
-                    throw new CompletionException(e);
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    throw new CompletionException(e);
-                }
-            }
-
-            throw new IllegalStateException("Too many redirects");
-        });
-    }
-
-
 }
